@@ -8,7 +8,7 @@ The built-in switcher lists every running app. CmdFocus leaves out:
 - apps whose windows are all minimized or closed
 - apps whose windows are all on a different desktop (Space)
 
-Everything else works the way you're used to.
+Everything else works the way you're used to, including the red badges apps show in the Dock.
 
 ## Using it
 
@@ -43,7 +43,7 @@ Steps 3 and 4 are only needed the first time. They're there because the app isn'
 
 ### Why does it need Accessibility access?
 
-That permission is what lets CmdFocus notice Cmd+Tab before macOS does. It doesn't read or record anything else you type.
+That permission is what lets CmdFocus notice Cmd+Tab before macOS does. It's also how CmdFocus reads the red badges from the Dock. It doesn't read or record anything else you type.
 
 ## If it stops working
 

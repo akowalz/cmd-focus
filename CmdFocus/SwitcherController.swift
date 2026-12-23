@@ -22,6 +22,9 @@ final class SwitcherController: NSObject {
 
     private var apps: [NSRunningApplication] = []
     private var selected = 0
+    /// Dock badge labels, read afresh each session.
+    private var badges: [pid_t: String] = [:]
+    private var badgeRead: Task<Void, Never>?
     private var isActive = false
     /// Apps asked to quit that haven't exited yet (they may be showing a save prompt).
     private var quitting = Set<pid_t>()
@@ -134,6 +137,7 @@ final class SwitcherController: NSObject {
             selected = frontmostListed && apps.count > 1 ? 1 : 0
         }
         isActive = true
+        readBadges()
 
         showTimer = scheduleTimer(after: Self.showDelay, repeats: false, #selector(showTimerFired))
         // Safety net: if the Command release never reaches the tap (secure input, a tap
@@ -148,6 +152,9 @@ final class SwitcherController: NSObject {
         commandWatchdog?.invalidate()
         commandWatchdog = nil
         panel.orderOut(nil)
+        badgeRead?.cancel()
+        badgeRead = nil
+        badges = [:]
         apps = []
         quitting.removeAll()
     }
@@ -227,6 +234,20 @@ final class SwitcherController: NSObject {
         commit()
     }
 
+    // MARK: - Badges
+
+    /// Fetches the badges in the background. They normally arrive before the panel appears;
+    /// if the Dock is slow, the panel shows without them and they're added when they come in.
+    private func readBadges() {
+        let running = DockBadges.runningApps()
+        badgeRead = Task { [weak self] in
+            let badges = await Task.detached(priority: .userInitiated) { DockBadges.read(for: running) }.value
+            guard let self, !Task.isCancelled, self.isActive, !badges.isEmpty else { return }
+            self.badges = badges
+            if self.panel.isVisible { self.showPanel() }
+        }
+    }
+
     // MARK: - Panel
 
     /// Shows the panel, or refreshes it if it's already up.
@@ -240,6 +261,7 @@ final class SwitcherController: NSObject {
         let items = apps.map { app in
             SwitcherPanel.Item(name: app.localizedName ?? app.bundleIdentifier ?? "",
                                icon: app.icon,
+                               badge: badges[app.processIdentifier],
                                isDimmed: quitting.contains(app.processIdentifier))
         }
         panel.present(items, selected: selected, on: screen)
@@ -268,11 +290,16 @@ final class SwitcherController: NSObject {
         guard !apps.isEmpty else { return }
         selected = min(1, apps.count - 1)
         isActive = true
+        readBadges()
         showPanel()
     }
 
     func debugListing() -> String {
-        catalog.switchableApps().map { $0.localizedName ?? "?" }.joined(separator: "\n")
+        let badges = DockBadges.read(for: DockBadges.runningApps())
+        return catalog.switchableApps().map { app in
+            let badge = badges[app.processIdentifier].map { " [\($0)]" } ?? ""
+            return (app.localizedName ?? "?") + badge
+        }.joined(separator: "\n")
     }
     #endif
 }

@@ -6,6 +6,7 @@ final class SwitcherPanel: NSPanel {
     struct Item {
         let name: String
         let icon: NSImage?
+        let badge: String?
         let isDimmed: Bool
     }
 
@@ -112,6 +113,7 @@ private final class SwitcherView: NSView {
     private let highlight = HighlightView()
     private let label = NSTextField(labelWithString: "")
     private var iconViews: [NSImageView] = []
+    private var badgeViews: [BadgeView] = []
     private var names: [String] = []
     private var layout = SwitcherLayout()
 
@@ -155,11 +157,20 @@ private final class SwitcherView: NSView {
             content.addSubview(view)
             iconViews.append(view)
         }
+        badgeViews.forEach { $0.removeFromSuperview() }
+        badgeViews.removeAll()
         for (index, item) in items.enumerated() {
             let view = iconViews[index]
             view.image = item.icon
             view.alphaValue = item.isDimmed ? 0.35 : 1
             view.frame = layout.cellFrame(index).insetBy(dx: layout.cellPadding, dy: layout.cellPadding)
+
+            if let text = item.badge {
+                let badge = BadgeView(text: text, iconFrame: view.frame)
+                badge.alphaValue = view.alphaValue
+                content.addSubview(badge)
+                badgeViews.append(badge)
+            }
         }
 
         select(selected)
@@ -226,6 +237,39 @@ private final class SwitcherView: NSView {
 
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
+}
+
+/// A red Dock-style badge over the top-right corner of an icon.
+private final class BadgeView: NSView {
+    private let text: NSAttributedString
+
+    init(text: String, iconFrame: NSRect) {
+        let height = (iconFrame.width * 0.28).rounded()
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        style.lineBreakMode = .byTruncatingTail
+        self.text = NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: height * 0.62, weight: .medium),
+            .foregroundColor: NSColor.white,
+            .paragraphStyle: style,
+        ])
+        // A circle for one character, a capsule for more, never wider than the icon.
+        let width = min(max(height, (self.text.size().width + height * 0.7).rounded(.up)), iconFrame.width)
+        super.init(frame: NSRect(x: iconFrame.maxX - width, y: iconFrame.minY, width: width, height: height))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.systemRed.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+        let textHeight = text.size().height
+        let inset = bounds.height * 0.3
+        text.draw(with: NSRect(x: inset, y: (bounds.height - textHeight) / 2,
+                               width: bounds.width - 2 * inset, height: textHeight),
+                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
 }
 
 /// The rounded rectangle behind the selected icon.
